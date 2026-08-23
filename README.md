@@ -263,7 +263,7 @@ backend/
 │   ├── services/              # business logic (extraction, matching, scoring)
 │   ├── repositories/           # SQLAlchemy queries, isolated from business logic
 │   └── prompts/                 # prompt text, one file per LLM stage
-├── tests/                        # 90 pytest cases
+├── tests/                        # 92 pytest cases
 ├── scripts/                       # dev-only fixture/demo-data generators (not shipped functionality)
 └── requirements.txt
 
@@ -388,7 +388,7 @@ cd backend && source venv/bin/activate
 python -m pytest -q
 ```
 
-90 tests covering: file validation and PDF/text extraction edge cases
+92 tests covering: file validation and PDF/text extraction edge cases
 (empty, corrupted, scanned/image-only PDFs); the LLM client's retry and
 corrective-validation logic (fully mocked, no API key needed); skill
 normalization (exact/normalized/unmatched, including explicit guards that
@@ -398,8 +398,9 @@ education logic including short-skill-name false-positive avoidance ("Go"
 inside "Google"); the scorer's boundary cases (missing must-have penalty,
 penalty cap, must-have-outweighs-preferred, a keyword-trap-vs-transferable
 regression sanity check); the evaluation service's success/idempotency/
-fallback/validation paths; and full API-level integration tests for every
-endpoint.
+fallback/validation paths, including the unique-constraint race-condition
+handling when two concurrent requests target the same (resume, JD) pair;
+and full API-level integration tests for every endpoint.
 
 Two additional ad-hoc Playwright smoke tests live in `scripts/` (not a
 project dependency — run manually with `pip install playwright` if you want

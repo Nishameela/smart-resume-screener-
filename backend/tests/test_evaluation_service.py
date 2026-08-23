@@ -176,3 +176,65 @@ def test_resume_not_completed_raises_validation_error():
         assert False, "expected ValidationAppError"
     except ValidationAppError as e:
         assert "not completed" in e.message or "has not completed" in e.message
+
+
+def _minimal_evaluation_fields(resume_id, jd_id):
+    return dict(
+        resume_id=resume_id,
+        jd_id=jd_id,
+        overall_score=50.0,
+        deterministic_component=50.0,
+        llm_component=50.0,
+        confidence=0.5,
+        ai_summary="test",
+        strengths=[],
+        gaps=[],
+        interview_focus_areas=[],
+        llm_status=LLMStatus.SUCCESS,
+        requirement_matches=[],
+    )
+
+
+def test_create_or_fetch_existing_returns_winner_after_losing_race():
+    """Simulates two concurrent requests for the same (resume_id, jd_id):
+    the first insert wins and commits; the second hits the unique
+    constraint's IntegrityError and should transparently return the row
+    the first request created, rather than raising a 500."""
+    from app.services.evaluation_service import _create_or_fetch_existing
+
+    db = _make_session()
+    resume, jd = _seed_resume_and_jd(db)
+
+    winner = _create_or_fetch_existing(db, resume.id, jd.id, _minimal_evaluation_fields(resume.id, jd.id))
+
+    # Second "concurrent" attempt for the same pair must not create a
+    # duplicate row -- it should lose to the unique constraint and be
+    # handed back the winner's row instead.
+    loser_attempt = _create_or_fetch_existing(db, resume.id, jd.id, _minimal_evaluation_fields(resume.id, jd.id))
+
+    assert loser_attempt.id == winner.id
+    assert db.query(type(winner)).filter_by(resume_id=resume.id, jd_id=jd.id).count() == 1
+
+
+def test_create_or_fetch_existing_reraises_when_not_actually_a_duplicate():
+    """If create_evaluation raises IntegrityError for a reason other than
+    the (resume_id, jd_id) unique constraint actually being duplicated
+    (e.g. a genuine data-integrity problem), the fallback lookup finds
+    nothing and the original error must propagate rather than being
+    swallowed."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.repositories import evaluation_repository
+    from app.services.evaluation_service import _create_or_fetch_existing
+
+    db = _make_session()
+    resume, jd = _seed_resume_and_jd(db)
+
+    with patch.object(
+        evaluation_repository, "create_evaluation", side_effect=IntegrityError("stmt", {}, Exception("boom"))
+    ):
+        try:
+            _create_or_fetch_existing(db, resume.id, jd.id, _minimal_evaluation_fields(resume.id, jd.id))
+            assert False, "expected IntegrityError to propagate"
+        except IntegrityError:
+            pass
