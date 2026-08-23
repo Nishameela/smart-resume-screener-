@@ -3,10 +3,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.exceptions import NotFoundError
-from app.models.enums import ProcessingStatus
 from app.repositories import resume_repository
 from app.schemas.resume import ResumeOut, ResumeSummaryOut
 from app.services.file_validation import validate_upload
+from app.services.resume_parser import run_structured_extraction
 from app.services.text_extraction import extract_text
 from app.utils.hashing import sha256_of_text
 
@@ -31,9 +31,10 @@ async def upload_resume(file: UploadFile, db: Session = Depends(get_db)) -> Resu
         raw_text=text,
         content_hash=content_hash,
     )
-    # Text extraction succeeded; structured (LLM) extraction is wired in
-    # a later stage of the pipeline and will advance this to COMPLETED.
-    resume = resume_repository.set_status(db, resume, ProcessingStatus.PENDING)
+    # Text extraction succeeded. Structured (LLM) extraction runs next and
+    # never raises -- a failure here still leaves the resume record usable
+    # (raw text + a clear error_message) rather than failing the upload.
+    resume = run_structured_extraction(db, resume)
     return ResumeOut.model_validate(resume)
 
 
