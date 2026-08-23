@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import LLMError
 from app.core.llm_client import call_structured
-from app.models.enums import ProcessingStatus, SkillMatchType
+from app.models.enums import ProcessingStatus
 from app.models.resume import Resume
 from app.prompts.resume_extraction import SYSTEM_PROMPT, TOOL_DESCRIPTION, TOOL_NAME, build_user_prompt
 from app.repositories import resume_repository
 from app.schemas.resume_extraction import ResumeExtractionResult
+from app.services.skill_normalizer import default_normalizer
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,11 @@ def run_structured_extraction(db: Session, resume: Resume) -> Resume:
     instead -- the resume's raw text remains available for the frontend
     to show, and reprocessing can be added later without a schema change.
 
-    Skill rows are persisted with canonical_name == raw_text and
-    match_type UNMATCHED as a placeholder; the deterministic skill
-    normalizer (next pipeline stage) re-resolves these against the
-    alias taxonomy.
+    Each raw skill name the LLM extracts is immediately run through the
+    deterministic skill normalizer (exact / normalized / unmatched
+    against the curated alias taxonomy) before being persisted, so
+    resume_skills.canonical_name and .match_type are correct from the
+    moment a resume finishes processing.
     """
     try:
         extraction = parse_resume(resume.raw_text)
@@ -49,12 +51,13 @@ def run_structured_extraction(db: Session, resume: Resume) -> Resume:
 
     skills = [
         {
-            "raw_text": s.name,
-            "canonical_name": s.name,
+            "raw_text": normalized.raw_text,
+            "canonical_name": normalized.canonical_name,
             "category": s.category,
-            "match_type": SkillMatchType.UNMATCHED,
+            "match_type": normalized.match_type,
         }
         for s in extraction.skills
+        for normalized in [default_normalizer.normalize(s.name)]
     ]
     experience = [
         {
