@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.evaluations import router as evaluations_router
 from app.api.health import router as health_router
 from app.api.job_descriptions import router as jd_router
 from app.api.resumes import router as resumes_router
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router, prefix="/api")
     app.include_router(resumes_router, prefix="/api")
     app.include_router(jd_router, prefix="/api")
+    app.include_router(evaluations_router, prefix="/api")
 
     return app
 

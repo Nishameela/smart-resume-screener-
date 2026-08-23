@@ -21,7 +21,11 @@ class Evaluation(Base):
     jd_id: Mapped[int] = mapped_column(ForeignKey("job_descriptions.id", ondelete="CASCADE"))
 
     overall_score: Mapped[float] = mapped_column(Float)
-    deterministic_component: Mapped[float] = mapped_column(Float)
+    # Nullable, not defaulted to 0.0: None means "no requirement in this
+    # evaluation had a deterministic signal at all" (e.g. an all-soft-skill
+    # JD), which is meaningfully different from "the rule-based check
+    # actively found nothing" (0.0).
+    deterministic_component: Mapped[float | None] = mapped_column(Float, nullable=True)
     llm_component: Mapped[float] = mapped_column(Float)
     confidence: Mapped[float] = mapped_column(Float)
 
