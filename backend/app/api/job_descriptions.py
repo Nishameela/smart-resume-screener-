@@ -22,7 +22,7 @@ def create_job_description(payload: JobDescriptionCreate, db: Session = Depends(
         return JobDescriptionOut.model_validate(existing)
 
     extraction = parse_job_description(text)
-    jd = jd_repository.create_job_description(
+    jd, _created = jd_repository.create_job_description_or_get_existing(
         db, raw_text=text, content_hash=content_hash, extraction=extraction
     )
     return JobDescriptionOut.model_validate(jd)

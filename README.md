@@ -263,7 +263,7 @@ backend/
 │   ├── services/              # business logic (extraction, matching, scoring)
 │   ├── repositories/           # SQLAlchemy queries, isolated from business logic
 │   └── prompts/                 # prompt text, one file per LLM stage
-├── tests/                        # 92 pytest cases
+├── tests/                        # 96 pytest cases
 ├── scripts/                       # dev-only fixture/demo-data generators (not shipped functionality)
 └── requirements.txt
 
@@ -388,7 +388,7 @@ cd backend && source venv/bin/activate
 python -m pytest -q
 ```
 
-92 tests covering: file validation and PDF/text extraction edge cases
+96 tests covering: file validation and PDF/text extraction edge cases
 (empty, corrupted, scanned/image-only PDFs); the LLM client's retry and
 corrective-validation logic (fully mocked, no API key needed); skill
 normalization (exact/normalized/unmatched, including explicit guards that

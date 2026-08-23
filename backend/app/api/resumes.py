@@ -24,13 +24,18 @@ async def upload_resume(file: UploadFile, db: Session = Depends(get_db)) -> Resu
     if existing is not None:
         return ResumeOut.model_validate(existing)
 
-    resume = resume_repository.create_resume(
+    resume, created = resume_repository.create_resume_or_get_existing(
         db,
         filename=validated.filename,
         file_type=validated.file_type,
         raw_text=text,
         content_hash=content_hash,
     )
+    if not created:
+        # Lost a race to a concurrent upload of the same content -- the
+        # winner's row already has (or is getting) structured extraction;
+        # don't run it a second time.
+        return ResumeOut.model_validate(resume)
     # Text extraction succeeded. Structured (LLM) extraction runs next and
     # never raises -- a failure here still leaves the resume record usable
     # (raw text + a clear error_message) rather than failing the upload.

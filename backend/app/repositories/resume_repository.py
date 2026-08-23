@@ -4,6 +4,7 @@ Persistence layer for Resume and its child entities. Business logic
 it goes through here, keeping services testable without a database.
 """
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.resume import EducationEntry, ExperienceEntry, Resume, ResumeSkill
@@ -39,6 +40,33 @@ def create_resume(
     db.commit()
     db.refresh(resume)
     return resume
+
+
+def create_resume_or_get_existing(
+    db: Session,
+    *,
+    filename: str,
+    file_type: str,
+    raw_text: str,
+    content_hash: str,
+) -> tuple[Resume, bool]:
+    """Insert, but tolerate losing a race against a concurrent upload of
+    byte-identical content: content_hash's DB-level unique constraint
+    rejects the second insert, so we roll back and hand back the winner's
+    row (created=False) instead of surfacing a 500 for what is really just
+    duplicate work. Callers should skip re-running structured extraction
+    when created is False, since the winner's row already has it (or has
+    it in flight)."""
+    try:
+        return create_resume(
+            db, filename=filename, file_type=file_type, raw_text=raw_text, content_hash=content_hash
+        ), True
+    except IntegrityError:
+        db.rollback()
+        existing = get_by_content_hash(db, content_hash)
+        if existing is None:
+            raise  # not actually a duplicate-hash race; something else went wrong
+        return existing, False
 
 
 def replace_structured_data(
