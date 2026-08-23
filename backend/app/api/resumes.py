@@ -1,0 +1,50 @@
+from fastapi import APIRouter, Depends, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.exceptions import NotFoundError
+from app.models.enums import ProcessingStatus
+from app.repositories import resume_repository
+from app.schemas.resume import ResumeOut, ResumeSummaryOut
+from app.services.file_validation import validate_upload
+from app.services.text_extraction import extract_text
+from app.utils.hashing import sha256_of_text
+
+router = APIRouter(prefix="/resumes", tags=["resumes"])
+
+
+@router.post("", response_model=ResumeOut, status_code=201)
+async def upload_resume(file: UploadFile, db: Session = Depends(get_db)) -> ResumeOut:
+    content = await file.read()
+    validated = validate_upload(file.filename, content)
+    text = extract_text(validated)
+    content_hash = sha256_of_text(text)
+
+    existing = resume_repository.get_by_content_hash(db, content_hash)
+    if existing is not None:
+        return ResumeOut.model_validate(existing)
+
+    resume = resume_repository.create_resume(
+        db,
+        filename=validated.filename,
+        file_type=validated.file_type,
+        raw_text=text,
+        content_hash=content_hash,
+    )
+    # Text extraction succeeded; structured (LLM) extraction is wired in
+    # a later stage of the pipeline and will advance this to COMPLETED.
+    resume = resume_repository.set_status(db, resume, ProcessingStatus.PENDING)
+    return ResumeOut.model_validate(resume)
+
+
+@router.get("", response_model=list[ResumeSummaryOut])
+def list_resumes(db: Session = Depends(get_db)) -> list[ResumeSummaryOut]:
+    return [ResumeSummaryOut.model_validate(r) for r in resume_repository.list_all(db)]
+
+
+@router.get("/{resume_id}", response_model=ResumeOut)
+def get_resume(resume_id: int, db: Session = Depends(get_db)) -> ResumeOut:
+    resume = resume_repository.get_by_id(db, resume_id)
+    if resume is None:
+        raise NotFoundError(f"Resume {resume_id} not found.")
+    return ResumeOut.model_validate(resume)
