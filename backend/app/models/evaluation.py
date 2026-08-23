@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -15,6 +15,13 @@ class Evaluation(Base):
     documented weighting/penalty formula that produces overall_score."""
 
     __tablename__ = "evaluations"
+    __table_args__ = (
+        # DB-level guarantee behind the service-layer idempotency check in
+        # evaluation_service.get_or_create_evaluation -- prevents a race
+        # between two concurrent requests for the same pair from both
+        # passing the "does it already exist" read before either commits.
+        UniqueConstraint("resume_id", "jd_id", name="uq_evaluation_resume_jd"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     resume_id: Mapped[int] = mapped_column(ForeignKey("resumes.id", ondelete="CASCADE"))

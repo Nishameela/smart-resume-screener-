@@ -7,6 +7,7 @@ LLM is unavailable, rather than failing the whole request.
 """
 import logging
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import LLMError, NotFoundError, ValidationAppError
@@ -48,7 +49,7 @@ def get_or_create_evaluation(db: Session, resume_id: int, jd_id: int) -> Evaluat
             requirements=jd.requirements,
         )
         evaluation_fields = _build_from_grounded_result(grounded, resume_id=resume_id, jd_id=jd_id)
-        return evaluation_repository.create_evaluation(db, **evaluation_fields)
+        return _create_or_fetch_existing(db, resume_id, jd_id, evaluation_fields)
     except LLMError as exc:
         logger.warning(
             "Grounded LLM evaluation failed for resume=%s jd=%s: %s. Falling back to "
@@ -60,6 +61,22 @@ def get_or_create_evaluation(db: Session, resume_id: int, jd_id: int) -> Evaluat
         return _build_deterministic_fallback(
             db, resume, jd, resume_id=resume_id, jd_id=jd_id, error=str(exc)
         )
+
+
+def _create_or_fetch_existing(db: Session, resume_id: int, jd_id: int, fields: dict) -> Evaluation:
+    """Insert, but tolerate losing a race to a concurrent request for the
+    same (resume_id, jd_id) pair: the DB's unique constraint (see
+    app/models/evaluation.py) rejects the second insert, so we roll back
+    and return whichever evaluation actually made it in, rather than
+    surfacing a 500 for what is really just a duplicate-work race."""
+    try:
+        return evaluation_repository.create_evaluation(db, **fields)
+    except IntegrityError:
+        db.rollback()
+        existing = evaluation_repository.get_by_resume_and_jd(db, resume_id, jd_id)
+        if existing is None:
+            raise  # not actually a duplicate-key race; something else went wrong
+        return existing
 
 
 def _build_from_grounded_result(
@@ -193,8 +210,7 @@ def _build_deterministic_fallback(
 
     breakdown = compute_score(score_inputs)
 
-    return evaluation_repository.create_evaluation(
-        db,
+    fallback_fields = dict(
         resume_id=resume_id,
         jd_id=jd_id,
         overall_score=breakdown.overall_score,
@@ -213,3 +229,4 @@ def _build_deterministic_fallback(
         llm_status=LLMStatus.FALLBACK,
         requirement_matches=requirement_matches,
     )
+    return _create_or_fetch_existing(db, resume_id, jd_id, fallback_fields)
