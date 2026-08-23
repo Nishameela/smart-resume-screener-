@@ -7,8 +7,6 @@ __pycache__/
 .pytest_cache/
 backend/data/*.db
 backend/data/*.sqlite3
-backend/uploads/*
-!backend/uploads/.gitkeep
 .env
 *.env
 !.env.example

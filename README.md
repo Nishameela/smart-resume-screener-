@@ -434,6 +434,11 @@ Detail flow renders correctly end to end.
 - **No router/state-management library on the frontend.** Three linear
   screens (Setup → Rankings → Detail) are simpler and more legible as
   explicit `useState`-driven view switching than as URL routes.
+- **Uploaded files are processed entirely in memory, never written to
+  disk.** The upload handler reads the file into memory, extracts and
+  cleans the text, and persists only the extracted text (plus the content
+  hash) to the database. There's no raw-file storage to clean up, no stale
+  temp files, and no path-traversal surface from user-supplied filenames.
 
 ## 19. Trade-offs
 
