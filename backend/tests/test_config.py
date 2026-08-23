@@ -18,7 +18,7 @@ def test_resolved_default_model_falls_back_per_provider_when_unset():
     gemini_settings = Settings(_env_file=None, llm_provider="gemini")
 
     assert anthropic_settings.resolved_default_model == "claude-sonnet-5"
-    assert gemini_settings.resolved_default_model == "gemini-2.5-flash"
+    assert gemini_settings.resolved_default_model == "gemini-3.6-flash"
 
 
 def test_explicit_llm_model_default_overrides_provider_fallback():

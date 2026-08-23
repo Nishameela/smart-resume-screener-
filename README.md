@@ -390,7 +390,7 @@ cp .env.example .env            # defaults are fine for local dev
 | `LLM_PROVIDER` | `gemini` | `anthropic` or `gemini` — which SDK `call_structured` dispatches to |
 | `ANTHROPIC_API_KEY` | *(required if `LLM_PROVIDER=anthropic`)* | Your Anthropic API key |
 | `GEMINI_API_KEY` | *(required if `LLM_PROVIDER=gemini`)* | Your Gemini API key (free tier works) |
-| `LLM_MODEL_DEFAULT` | *(blank → provider's built-in default)* | Model used for every stage unless overridden; blank picks a sensible default for whichever provider is active (`claude-sonnet-5` / `gemini-2.5-flash`) |
+| `LLM_MODEL_DEFAULT` | *(blank → provider's built-in default)* | Model used for every stage unless overridden; blank picks a sensible default for whichever provider is active (`claude-sonnet-5` / `gemini-3.6-flash`) |
 | `LLM_MODEL_EXTRACTION` | *(unset → falls back to default)* | Optional override for resume/JD extraction |
 | `LLM_MODEL_EVALUATION` | *(unset → falls back to default)* | Optional override for requirement evaluation |
 | `LLM_MAX_RETRIES` | `2` | Retry budget (shared between transient API failures and corrective validation retries) |

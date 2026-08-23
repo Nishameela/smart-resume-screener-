@@ -22,7 +22,11 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
 # Gemini. An explicit LLM_MODEL_DEFAULT in .env always wins over this.
 _PROVIDER_FALLBACK_MODELS: dict[str, str] = {
     "anthropic": "claude-sonnet-5",
-    "gemini": "gemini-2.5-flash",
+    # gemini-2.5-flash was retired for new callers (confirmed via a live
+    # 404 from the Gemini API itself, which named gemini-3.6-flash as the
+    # replacement) -- if this trips again, LLM_MODEL_DEFAULT in .env can
+    # override it without a code change.
+    "gemini": "gemini-3.6-flash",
 }
 
 
