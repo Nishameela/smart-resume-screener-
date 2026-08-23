@@ -191,21 +191,54 @@ the same pair never re-calls the LLM and never drifts.
 | Requirement evaluation + summary | Prompt C+D (merged) | `LLM_MODEL_EVALUATION` (falls back to `LLM_MODEL_DEFAULT`) | Resume text + normalized skills + per-requirement deterministic evidence | Per-requirement match level/evidence/reasoning/confidence + strengths/gaps/executive summary/interview focus areas |
 
 All three calls go through **one** wrapper
-(`backend/app/core/llm_client.py`) that forces a single tool call whose
-`input_schema` is the exact JSON schema we want (via
-`SomeModel.model_json_schema()` — one definition, no drift between what's
-requested and what's validated), then validates the result with Pydantic. A
+(`backend/app/core/llm_client.py`) whose public function, `call_structured`,
+every service calls identically regardless of which LLM provider is
+active. It validates the result with Pydantic before returning it. A
 validation failure triggers one corrective retry that tells the model
 exactly what was wrong; transient API failures get exponential-backoff
 retries up to `LLM_MAX_RETRIES`. This is why structured output is reliable
 here instead of fragile "ask for JSON in prose and hope" parsing.
 
-**Model configuration** (tonight's explicit priority: get the full pipeline
-correct before optimizing cost): every stage defaults to one model,
-`LLM_MODEL_DEFAULT`, settable via `.env`. `LLM_MODEL_EXTRACTION` and
-`LLM_MODEL_EVALUATION` are optional overrides for splitting extraction onto
-a cheaper/faster model and evaluation onto a stronger one once the pipeline
-is proven correct — no code changes needed, just env vars.
+**Provider-agnostic by design.** `LLM_PROVIDER` (`anthropic` or `gemini`)
+picks which SDK `call_structured` dispatches to; no other module imports
+`anthropic` or `google.genai` directly, and none of them branch on which
+provider is active — that isolation is what made switching providers a
+one-file, zero-caller-changes change:
+
+- **Anthropic** — forces a single tool call whose `input_schema` *is* the
+  JSON schema we want (`SomeModel.model_json_schema()` — one definition,
+  no drift between what's requested and what's validated). Anthropic's
+  tool-use mechanism guarantees the response is schema-shaped JSON.
+- **Gemini** (`google-genai` SDK) — uses Gemini's native structured-output
+  JSON mode instead of a forced tool call: `response_mime_type=
+  "application/json"` plus `response_json_schema=` the *same*
+  Pydantic-derived JSON schema (deliberately `response_json_schema`, not
+  the older `response_schema` field — it's the one that reliably accepts
+  raw JSON Schema, including the `$defs`/`$ref` our nested Pydantic models
+  produce). One schema, two different provider mechanisms for enforcing
+  it, same JSON shape out.
+
+In both cases Pydantic validation of the parsed result is the second,
+authoritative layer — schema-shaped JSON from the provider is necessary
+but not sufficient (it doesn't enforce enum membership, cross-field
+semantics, or catch a model that returns syntactically valid but
+wrong-shaped JSON), so every response is `response_model.model_validate()`'d
+regardless of provider before anything downstream sees it. Provider SDKs
+raise different exception types for the same logical failure (a timeout
+looks nothing alike in `anthropic` vs `google.genai`); each provider's
+invoker normalizes its own exceptions into two internal signals
+(retry-worthy vs. not) before the shared retry loop ever sees them, so the
+retry/backoff/corrective-retry logic itself is written once and is
+provider-independent.
+
+**Model configuration:** every stage defaults to one model,
+`LLM_MODEL_DEFAULT`, settable via `.env`. Leaving it blank falls back to a
+built-in default for whichever `LLM_PROVIDER` is active, so flipping
+`LLM_PROVIDER` alone (without also touching `LLM_MODEL_DEFAULT`) can't
+silently send an Anthropic model name to Gemini or vice versa.
+`LLM_MODEL_EXTRACTION` and `LLM_MODEL_EVALUATION` are optional overrides
+for splitting extraction onto a cheaper/faster model and evaluation onto a
+stronger one — no code changes needed, just env vars.
 
 ## 9. Prompt Engineering Strategy
 
@@ -240,7 +273,7 @@ service code):
 | Backend | Python 3.11 + FastAPI | Async, Pydantic-native validation, auto-generated OpenAPI docs at `/docs`. |
 | ORM/DB | SQLAlchemy + SQLite | Zero-setup relational DB (`git clone && run`, no server to stand up) while still exercising real FK/relational modeling. |
 | PDF extraction | `pypdf` | Pure-Python, no system dependency (no poppler/tesseract), fails predictably on scanned/corrupted PDFs instead of silently. |
-| LLM | Anthropic Claude API (`anthropic` SDK) | Tool-use-forced structured output for reliability; model fully configurable via env vars. |
+| LLM | Anthropic Claude API **or** Google Gemini API (`anthropic` + `google-genai` SDKs), switchable via `LLM_PROVIDER` | Structured output enforced by the provider (forced tool-use for Claude, native JSON-schema mode for Gemini) plus a second Pydantic validation layer; model and provider fully configurable via env vars, no code changes to switch. |
 | Frontend | React + TypeScript + Vite | Fast setup, compile-time contract safety against the backend's schemas. |
 | Styling | Tailwind CSS v4 | Dev-only dependency, no runtime cost, fast to build a polished UI without a component-library dependency. |
 | Icons | `lucide-react` | Small, tree-shakeable. |
@@ -263,7 +296,7 @@ backend/
 │   ├── services/              # business logic (extraction, matching, scoring)
 │   ├── repositories/           # SQLAlchemy queries, isolated from business logic
 │   └── prompts/                 # prompt text, one file per LLM stage
-├── tests/                        # 96 pytest cases
+├── tests/                        # 112 pytest cases
 ├── scripts/                       # dev-only fixture/demo-data generators (not shipped functionality)
 └── requirements.txt
 
@@ -328,7 +361,11 @@ found, 422 extraction failure, 502 LLM failure, 500 unexpected).
 
 ## 14. Setup Instructions
 
-Requires Python 3.11+, Node 20+, and an Anthropic API key.
+Requires Python 3.11+, Node 20+, and an API key for whichever LLM provider
+you use (a free-tier [Gemini API key](https://aistudio.google.com/apikey)
+or an [Anthropic API key](https://console.anthropic.com/) — see
+[Section 8](#8-aillm-pipeline) for how `LLM_PROVIDER` switches between
+them).
 
 ```bash
 # Backend
@@ -336,7 +373,7 @@ cd backend
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env            # then edit .env and set ANTHROPIC_API_KEY
+cp .env.example .env            # then edit .env: set LLM_PROVIDER and the matching API key
 
 # Frontend
 cd ../frontend
@@ -350,8 +387,10 @@ cp .env.example .env            # defaults are fine for local dev
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *(required)* | Your Anthropic API key |
-| `LLM_MODEL_DEFAULT` | `claude-sonnet-5` | Model used for every stage unless overridden |
+| `LLM_PROVIDER` | `gemini` | `anthropic` or `gemini` — which SDK `call_structured` dispatches to |
+| `ANTHROPIC_API_KEY` | *(required if `LLM_PROVIDER=anthropic`)* | Your Anthropic API key |
+| `GEMINI_API_KEY` | *(required if `LLM_PROVIDER=gemini`)* | Your Gemini API key (free tier works) |
+| `LLM_MODEL_DEFAULT` | *(blank → provider's built-in default)* | Model used for every stage unless overridden; blank picks a sensible default for whichever provider is active (`claude-sonnet-5` / `gemini-2.5-flash`) |
 | `LLM_MODEL_EXTRACTION` | *(unset → falls back to default)* | Optional override for resume/JD extraction |
 | `LLM_MODEL_EVALUATION` | *(unset → falls back to default)* | Optional override for requirement evaluation |
 | `LLM_MAX_RETRIES` | `2` | Retry budget (shared between transient API failures and corrective validation retries) |
@@ -388,19 +427,23 @@ cd backend && source venv/bin/activate
 python -m pytest -q
 ```
 
-96 tests covering: file validation and PDF/text extraction edge cases
+112 tests covering: file validation and PDF/text extraction edge cases
 (empty, corrupted, scanned/image-only PDFs); the LLM client's retry and
-corrective-validation logic (fully mocked, no API key needed); skill
-normalization (exact/normalized/unmatched, including explicit guards that
-TensorFlow is never silently normalized to Machine Learning and Agile is
-never conflated with Scrum); the deterministic matcher's skill/experience/
-education logic including short-skill-name false-positive avoidance ("Go"
-inside "Google"); the scorer's boundary cases (missing must-have penalty,
-penalty cap, must-have-outweighs-preferred, a keyword-trap-vs-transferable
-regression sanity check); the evaluation service's success/idempotency/
-fallback/validation paths, including the unique-constraint race-condition
-handling when two concurrent requests target the same (resume, JD) pair;
-and full API-level integration tests for every endpoint.
+corrective-validation logic **for both providers** (fully mocked, no API
+key needed) — including each provider's own exception-normalization code
+(Anthropic timeout/status errors, Gemini server/rate-limit/client errors,
+blocked responses, invalid JSON) and the `LLM_PROVIDER` config switch
+itself; skill normalization (exact/normalized/unmatched, including
+explicit guards that TensorFlow is never silently normalized to Machine
+Learning and Agile is never conflated with Scrum); the deterministic
+matcher's skill/experience/education logic including short-skill-name
+false-positive avoidance ("Go" inside "Google"); the scorer's boundary
+cases (missing must-have penalty, penalty cap, must-have-outweighs-
+preferred, a keyword-trap-vs-transferable regression sanity check); the
+evaluation service's success/idempotency/fallback/validation paths,
+including the unique-constraint race-condition handling when two
+concurrent requests target the same (resume, JD) pair; and full
+API-level integration tests for every endpoint.
 
 Two additional ad-hoc Playwright smoke tests live in `scripts/` (not a
 project dependency — run manually with `pip install playwright` if you want
