@@ -36,8 +36,12 @@ class Settings(BaseSettings):
     # --- Uploads ---
     max_upload_size_mb: int = 5
 
-    # --- CORS ---
-    cors_origins: str = "http://localhost:5173"
+    # --- CORS --- (both "localhost" and "127.0.0.1" for Vite's dev/preview ports;
+    # browsers treat these as distinct origins even when they resolve identically)
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:4173,http://127.0.0.1:4173"
+    )
 
     @property
     def model_for_extraction(self) -> str:
