@@ -57,7 +57,43 @@ def test_normalized_alias_ts_to_typescript():
     result = normalize_skill("ts")
     assert result.match_type == SkillMatchType.NORMALIZED
     assert result.canonical_name == "TypeScript"
+# --- AI / GenAI taxonomy coverage ---
 
+
+def test_normalized_alias_oop_to_object_oriented_programming():
+    result = normalize_skill("OOP")
+    assert result.canonical_name == "Object-Oriented Programming"
+    assert result.match_type == SkillMatchType.NORMALIZED
+
+
+def test_normalized_alias_llm_to_large_language_models():
+    result = normalize_skill("LLM")
+    assert result.canonical_name == "Large Language Models"
+    assert result.match_type == SkillMatchType.NORMALIZED
+
+
+def test_normalized_alias_rag_to_retrieval_augmented_generation():
+    result = normalize_skill("RAG")
+    assert result.canonical_name == "Retrieval-Augmented Generation"
+    assert result.match_type == SkillMatchType.NORMALIZED
+
+
+def test_normalized_alias_genai_to_generative_ai():
+    result = normalize_skill("GenAI")
+    assert result.canonical_name == "Generative AI"
+    assert result.match_type == SkillMatchType.NORMALIZED
+
+
+def test_langchain_remains_separate_from_llms():
+    result = normalize_skill("LangChain")
+    assert result.canonical_name == "LangChain"
+    assert result.canonical_name != "Large Language Models"
+
+
+def test_tensorflow_remains_separate_from_machine_learning():
+    result = normalize_skill("TensorFlow")
+    assert result.canonical_name == "TensorFlow"
+    assert result.canonical_name != "Machine Learning"
 
 # --- Unmatched ---
 

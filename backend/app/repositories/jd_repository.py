@@ -58,3 +58,10 @@ def create_job_description_or_get_existing(
         if existing is None:
             raise  # not actually a duplicate-hash race; something else went wrong
         return existing, False
+
+def list_all(db: Session) -> list[JobDescription]:
+    return list(
+        db.scalars(
+            select(JobDescription).order_by(JobDescription.created_at.desc())
+        )
+    )

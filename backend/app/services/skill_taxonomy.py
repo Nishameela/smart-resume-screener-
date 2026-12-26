@@ -68,4 +68,39 @@ SKILL_ALIASES: dict[str, list[str]] = {
     "Rust": [],
     "Swift": [],
     "Kotlin": [],
+    # Programming and computer science fundamentals
+    "Object-Oriented Programming": ["oop", "object oriented programming"],
+    "Data Structures": ["data structure"],
+    "Algorithms": [],
+
+    # AI and machine learning
+    "Artificial Intelligence": ["ai"],
+    "Generative AI": ["genai", "generative artificial intelligence"],
+    "Large Language Models": ["llm", "llms", "large language model"],
+    "Natural Language Processing": ["nlp"],
+    "Transformers": ["transformer architecture", "transformer models"],
+    "Prompt Engineering": [],
+
+    # Generative AI frameworks and retrieval
+    "LangChain": [],
+    "LangGraph": [],
+    "LlamaIndex": [],
+    "Retrieval-Augmented Generation": ["rag"],
+    "ChromaDB": ["chroma"],
+    "FAISS": ["facebook ai similarity search"],
+    "Vector Database": ["vector databases", "vector db", "vector dbs"],
+    "Embeddings": ["text embeddings", "vector embeddings"],
+
+    # APIs and backend
+    "API Development": [],
+    "Pydantic": [],
+    "SQLAlchemy": [],
+
+    # AI engineering practices
+    "Automated Testing": ["automation testing"],
+    "Pytest": [],
+    "LLMOps": ["llm ops"],
+    "Model Evaluation": [],
+    "Responsible AI": ["responsible artificial intelligence"],
+    "Prompt Injection Prevention": ["prompt injection defense"],
 }

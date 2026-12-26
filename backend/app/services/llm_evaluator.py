@@ -8,7 +8,7 @@ app/services/evaluation_service.py -- combines both into the final
 per-requirement and evaluation-level scores via app/services/scorer.py).
 """
 from dataclasses import dataclass
-
+from app.core.exceptions import LLMError
 from app.core.config import settings
 from app.core.llm_client import call_structured
 from app.models.job_description import JDRequirement
@@ -148,9 +148,68 @@ def run_grounded_evaluation(
         response_model=EvaluationLLMResult,
         max_tokens=8192,
     )
+    _validate_llm_evaluation(
+        llm_result,
+        resume_text=resume_text,
+        expected_indices=set(requirement_by_index),
+    )
 
     return GroundedEvaluation(
         llm_result=llm_result,
         deterministic_by_index=deterministic_by_index,
         requirement_by_index=requirement_by_index,
     )
+def _normalize_evidence_text(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def _validate_llm_evaluation(
+    result: EvaluationLLMResult,
+    *,
+    resume_text: str,
+    expected_indices: set[int],
+) -> None:
+    matches = result.requirement_matches
+    indices = [match.requirement_index for match in matches]
+
+    if len(indices) != len(set(indices)):
+        raise LLMError("LLM evaluation returned duplicate requirement indices.")
+
+    if set(indices) != expected_indices:
+        missing = sorted(expected_indices - set(indices))
+        unexpected = sorted(set(indices) - expected_indices)
+        raise LLMError(
+            f"LLM evaluation requirement coverage is invalid "
+            f"(missing={missing}, unexpected={unexpected})."
+        )
+
+    normalized_resume = _normalize_evidence_text(resume_text)
+
+    for match in matches:
+        if len(match.evidence) > 3:
+            raise LLMError(
+                f"Too many evidence excerpts for requirement {match.requirement_index}."
+            )
+
+        if match.match_level == "not_demonstrated":
+            if match.evidence:
+                raise LLMError(
+                    f"Undemonstrated requirement {match.requirement_index} "
+                    "must not contain evidence."
+                )
+            continue
+
+        if not match.evidence:
+            raise LLMError(
+                f"Demonstrated requirement {match.requirement_index} "
+                "has no supporting evidence."
+            )
+
+        for excerpt in match.evidence:
+            normalized_excerpt = _normalize_evidence_text(excerpt)
+
+            if not normalized_excerpt or normalized_excerpt not in normalized_resume:
+                raise LLMError(
+                    f"Evidence for requirement {match.requirement_index} "
+                    "was not found verbatim in the resume."
+                )

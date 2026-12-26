@@ -114,7 +114,24 @@ def test_experience_requirement_sums_multiple_entries():
     # (2020-2018) + (2026-2020) = 2 + 6 = 8 years >= 4
     assert result.matched is True
 
+def test_experience_requirement_up_to_two_years_does_not_require_two_years():
+    result = match_experience_requirement(
+        "Freshers or up to 2 years relevant experience",
+        [],
+        current_year=2026,
+    )
+    assert result.matched is True
+    assert result.score == 100.0
 
+
+def test_experience_requirement_zero_to_two_years_does_not_require_two_years():
+    result = match_experience_requirement(
+        "0-2 years of experience",
+        [],
+        current_year=2026,
+    )
+    assert result.matched is True
+    assert result.score == 100.0
 # --- Education requirements ---
 
 
@@ -188,3 +205,11 @@ def test_evaluate_requirement_dispatches_by_category():
     )
     assert result.category == "skill"
     assert result.matched is True
+def test_generic_llm_skill_does_not_match_langchain_requirement():
+    skills = default_normalizer.normalize_many(["LLM"])
+    result = match_skill_requirement(
+        "Experience with LangChain or similar LLM orchestration frameworks",
+        skills,
+    )
+    assert result.matched is False
+    assert result.score is None

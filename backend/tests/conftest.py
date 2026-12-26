@@ -62,6 +62,7 @@ def client():
         yield c
 
     app.dependency_overrides.clear()
+    test_engine.dispose()
     os.unlink(db_path)
 
 

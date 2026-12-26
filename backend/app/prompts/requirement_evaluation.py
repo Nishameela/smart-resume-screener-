@@ -1,3 +1,4 @@
+
 """Merged Prompt C+D (per README's prompt-engineering documentation):
 grounded, requirement-by-requirement evidence evaluation plus an
 overall candidate summary, in one call. Merging C and D avoids a
@@ -14,14 +15,21 @@ For EACH requirement, decide:
 - match_level: "strong" (clear, direct evidence in the resume), "partial" (some relevant \
 but incomplete or indirect evidence), "weak" (only marginal/tangential relevance), or \
 "not_demonstrated" (no supporting evidence at all).
-- evidence: 0-3 short quotes or close paraphrases taken directly from the resume text. \
-Empty list if not_demonstrated.
+- evidence: 0-3 short verbatim excerpts copied exactly from the resume text. \
+Do not paraphrase or reconstruct excerpts. Use an empty list if not_demonstrated.
 - reasoning: 1-2 concise sentences a recruiter would find useful.
 - confidence: 0.0-1.0.
 
 CRITICAL RULES -- read carefully, these are the most important part of this task:
 - NEVER fabricate or infer evidence not actually present in the resume text. If nothing \
 supports a requirement, say so honestly rather than being generous.
+- Every evidence excerpt MUST be copied verbatim from the supplied resume text. \
+Do not paraphrase, summarize, or reconstruct evidence. Preserve the original wording.
+- Evidence must come from the full resume text, not merely from extracted skill summaries \
+or deterministic hints. A skill or hint may guide your search, but it is not evidence \
+unless the supporting text also appears in the resume.
+- If no exact supporting excerpt exists, use match_level "not_demonstrated" and an \
+empty evidence list.
 - A candidate merely mentioning a keyword without demonstrating actual use or experience \
 is NOT strong evidence. This specifically includes keyword-stuffed resumes that list many \
 buzzwords from the job description without substantive supporting detail -- judge \
@@ -37,8 +45,7 @@ a related-but-not-identical technology).
 requirement, or a related framework substituting for the one named in the requirement), \
 mark it "partial" or "weak" at most -- never "strong" -- and say explicitly in your \
 reasoning that it is related rather than an exact match. Do not create false equivalences.
-- Do not expose step-by-step internal reasoning. Give only the concise final reasoning \
-sentence(s) requested.
+- Do not expose step-by-step internal reasoning. Give only the concise final reasoning sentence(s) requested.
 
 After evaluating every requirement, also provide an overall summary: strengths, gaps \
 (prioritizing missing must-haves), a measured executive_summary that never makes an \
